@@ -1,0 +1,60 @@
+
+# Entornos virtuales
+.venv/
+venv/
+env/
+
+# Cache de Python
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Cache de inteligencia artificial
+unsloth_compiled_cache/
+.cache/
+
+# Modelos y entrenamiento
+checkpoints/
+checkpoint-*/
+adapters/
+models/
+outputs/
+runs/
+wandb/
+
+# Datos de entrenamiento
+data/
+datasets/
+
+# Archivos de modelos
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.gguf
+*.h5
+*.hdf5
+*.onnx
+
+# Documentos pesados
+*.pdf
+*.zip
+*.rar
+*.7z
+
+# Respaldos
+*_respaldo_*/
+backups/
+
+# Archivos temporales
+*.log
+*.tmp
+
+# Credenciales privadas
+.env
+.env.*
+!.env.example
+
+# Archivos del sistema
+Thumbs.db
+.DS_Store

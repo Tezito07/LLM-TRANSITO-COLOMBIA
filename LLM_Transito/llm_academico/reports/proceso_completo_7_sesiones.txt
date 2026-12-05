@@ -1,0 +1,393 @@
+BITÁCORA VERIFICABLE DEL PROYECTO LLM_ACADEMICO
+Proyecto: asistente educativo sobre tránsito terrestre vial para conductores particulares en Colombia
+Fecha de consolidación: 2026-10-19
+Carpeta activa: C:\Users\Tez\Documents\Decimo Semestre\IA\LLM_Transito\llm_academico
+
+PROPÓSITO DE ESTE DOCUMENTO
+----------------------------
+Este archivo consolida lo realizado durante las siete sesiones del proyecto a partir
+de los resultados, comandos, archivos y problemas registrados durante el trabajo.
+Cuando una instalación o resultado no quedó confirmado en los registros disponibles,
+se indica expresamente en vez de asumirlo como realizado.
+
+RESUMEN DE RESULTADOS FINALES DISPONIBLES
+-----------------------------------------
+- Modelo propio: Transformer decoder-only implementado en PyTorch.
+- Tokenizador propio BPE/ByteLevel de 16.000 tokens.
+- Contexto: 256 tokens.
+- Tamaño del Transformer propio: aproximadamente 13,61 millones de parámetros.
+- Preentrenamiento propio terminado hasta el paso global 1.000.
+- Mejor checkpoint de preentrenamiento: checkpoints\pretrain_13m\step_001000.
+- SFT inicial: checkpoints\sft_13m\best.
+- SFT práctico v2 actualmente usado por la interfaz: checkpoints\sft_practical_v2\best.
+- Interfaz local: app\gradio_sft.py; dirección http://127.0.0.1:7860.
+- Copia de seguridad solicitada por el usuario: carpeta LLM1.
+
+====================================================================
+SESIÓN 1. PREPARACIÓN DEL ENTORNO DE DESARROLLO
+====================================================================
+
+Objetivo
+--------
+Preparar el entorno de Windows 11 para trabajar con PowerShell, Python 3.11, Git,
+un entorno virtual venv, PyTorch y las librerías necesarias para el proyecto NLP.
+
+Tecnologías y herramientas utilizadas
+-------------------------------------
+- Windows 11 y PowerShell.
+- Python 3.11.
+- Git.
+- Entorno virtual Python: .venv.
+- PyTorch con CUDA disponible.
+- GPU detectada posteriormente: NVIDIA GeForce RTX 5050 Laptop GPU.
+- Paquetes empleados durante el proyecto: torch, tokenizers, NumPy, h5py,
+  safetensors y Gradio.
+
+Resultado confirmado
+--------------------
+El entorno .venv quedó disponible en la raíz de LLM_Transito. En el proyecto se
+comprobó posteriormente que PyTorch podía usar CUDA y que el entrenamiento de los
+modelos se ejecutaba en el dispositivo "cuda".
+
+
+
+====================================================================
+SESIÓN 2. EXTRACCIÓN DEL CORPUS PDF Y OCR
+====================================================================
+
+Objetivo
+--------
+Extraer los documentos PDF de tránsito y construir el material textual inicial.
+
+Tecnologías y herramientas utilizadas
+-------------------------------------
+- Script: scripts\extract_text.py.
+- Directorios: data\raw y data\extracted.
+- Procesamiento de PDF y, cuando hace falta, OCR con Tesseract y el idioma español
+  (spa).
+
+Resultado confirmado
+--------------------
+Se ejecutó:
+python .\scripts\extract_text.py --input .\data\raw --out .\data\extracted
+
+El resultado registrado fue:
+- 45 PDFs procesados correctamente.
+- 0 PDFs fallidos.
+- Tiempo aproximado: 45 segundos.
+
+Inconvenientes y estado documentado
+-----------------------------------
+Se detectó que Tesseract OCR y el paquete de idioma español (spa) no estaban
+instalados o no eran detectables. Se informó que existían 63 páginas pendientes de
+OCR y se solicitó verificar:
+  tesseract --version
+  tesseract --list-langs
+
+No se conserva en el historial una salida posterior que confirme la instalación de
+tesseract.exe y spa ni que certifique el reprocesamiento de esas 63 páginas. Por
+honestidad, este documento no declara ese OCR como completado. La extracción de los
+45 PDFs sí quedó confirmada.
+
+====================================================================
+SESIÓN 3. TOKENIZACIÓN DEL CORPUS
+====================================================================
+
+Objetivo
+--------
+Entrenar y guardar un tokenizador propio para texto jurídico de tránsito en español,
+además de preparar secuencias de entrenamiento, validación y prueba.
+
+Tecnologías y artefactos utilizados
+-----------------------------------
+- Librería tokenizers.
+- Tokenizador BPE/ByteLevel propio.
+- data\tokenizer\tokenizer.json.
+- data\tokenizer\tokenizer_config.json.
+- HDF5 mediante h5py:
+  data\processed\train_sequences.h5
+  data\processed\valid_sequences.h5
+  data\processed\test_sequences.h5
+
+Resultado confirmado
+--------------------
+- Vocabulario: 16.000 tokens.
+- Longitud de contexto inicial: 256 tokens.
+- Los HDF5 almacenan input_ids y target_ids.
+- Las comprobaciones posteriores de Fase 5 validaron que los IDs se mantenían dentro
+  del rango del vocabulario y que los archivos eran compatibles con vocab_size=16000
+  y context_length=256.
+
+Notas
+-----
+El tokenizador y los HDF5 se preservaron durante las fases posteriores; no se
+modificaron para entrenar el modelo ni durante SFT.
+
+====================================================================
+SESIÓN 4. ARQUITECTURA DEL TRANSFORMER PROPIO
+====================================================================
+
+Objetivo
+--------
+Implementar desde cero con PyTorch un modelo autoregresivo decoder-only que reciba
+IDs de tokens y prediga el siguiente token.
+
+Tecnologías y archivos principales
+----------------------------------
+- PyTorch.
+- src\config.py.
+- src\model\attention.py.
+- src\model\mlp.py.
+- src\model\transformer_block.py.
+- src\model\transformer.py.
+- src\data\hdf5_dataset.py.
+- scripts\inspect_model.py y scripts\test_forward_pass.py.
+
+Configuración documentada
+-------------------------
+- vocab_size leído del artefacto del tokenizador: 16.000.
+- context_length: 256.
+- n_embed: 256.
+- n_heads: 8.
+- n_layers: 12.
+- dropout: 0,1.
+- MLP: 4 * n_embed.
+- Embeddings posicionales aprendidos.
+- Atención causal multi-cabeza scaled dot-product.
+- LayerNorm, GELU, conexiones residuales y máscara causal.
+- Weight tying entre token_embedding y lm_head.
+- Método generate() autoregresivo.
+
+Resultado confirmado
+--------------------
+El modelo propio GPT quedó creado y fue utilizado tanto en preentrenamiento como en
+SFT. El total reportado fue aproximadamente 13,611,520 parámetros. La diferencia
+frente a la meta aproximada de 13 millones procede de los embeddings, los 12 bloques
+Transformer y las normalizaciones de la configuración elegida.
+
+====================================================================
+SESIÓN 5. PREENTRENAMIENTO AUTOREGRESIVO
+====================================================================
+
+Objetivo
+--------
+Entrenar el Transformer propio sobre train_sequences.h5, validar en
+valid_sequences.h5 y dejar checkpoints recuperables. No se debía usar el conjunto
+de prueba para actualizar los pesos.
+
+Tecnologías y archivos utilizados
+---------------------------------
+- PyTorch + AdamW + CUDA.
+- configs\pretrain_13m.json.
+- src\training\trainer.py, checkpointing.py, metrics.py y utils.py.
+- src\data\dataloaders.py.
+- scripts\train_pretrain.py, evaluate_pretrain.py, generate_pretrain.py y
+  smoke_train.py.
+- logs\pretrain_13m\metrics.csv y logs\pretrain_13m\training.log.
+- checkpoints\pretrain_13m\.
+
+Validación y resultados confirmados
+-----------------------------------
+- El smoke test confirmó que GPU, gradientes y checkpoints funcionaban, pero no se
+  confundió con entrenamiento completo.
+- Se verificó la compatibilidad entre tokenizador, HDF5 y modelo en 16.000 tokens y
+  contexto 256.
+- Se reanudó desde latest, sin reiniciar pesos, hasta llegar exactamente a paso global
+  1.000, no 1.000 pasos adicionales.
+- Resultado final de preentrenamiento registrado:
+  train loss: 3,7570
+  valid loss: 3,94414
+  valid perplexity: 51,63
+- El checkpoint step_001000 quedó como el mejor por valid_loss y se registró como
+  latest/mejor para la continuación.
+- La evaluación de prueba posterior registró test loss aproximada de 4,362.
+
+Artefactos de evidencia
+-----------------------
+- reports\pretraining_curves.png.
+- reports\pretraining_report.md.
+- Logs y checkpoints bajo logs\pretrain_13m y checkpoints\pretrain_13m.
+
+Inconvenientes y solución
+-------------------------
+Al principio existían scripts incompletos de operación completa, aunque el smoke
+test funcionaba. Se completaron los scripts principales de entrenamiento,
+evaluación, generación, métricas e informe antes de continuar. La política aplicada
+fue no avanzar a la siguiente fase sin checkpoint cargable, métricas reales de train
+y validación, curvas, informe y muestra de generación.
+
+====================================================================
+SESIÓN 6. EVALUACIÓN DEL MODELO BASE
+====================================================================
+
+Objetivo
+--------
+Seleccionar un checkpoint exclusivamente por validación, evaluarlo una sola vez en
+test, generar muestras controladas y producir un informe. El modelo todavía era un
+modelo base de siguiente token; no se presentó como asesor jurídico.
+
+Tecnologías y archivos creados
+------------------------------
+- configs\evaluation_13m.json.
+- src\evaluation\evaluator.py, generation.py, metrics.py, prompts.py,
+  reporting.py y utils.py.
+- scripts\select_best_checkpoint.py, evaluate_model.py,
+  generate_evaluation_samples.py, run_evaluation_suite.py e inspect_checkpoint.py.
+- reports\evaluation_report.md, evaluation_metrics.json, generation_samples.md,
+  error_analysis.md, comparison_train_valid_test.md y evaluation_curves.png.
+- logs\evaluation_13m\.
+
+Resultado confirmado
+--------------------
+La selección se basó en menor valid_loss, no en seleccionar automáticamente el último
+checkpoint. La prueba se mantuvo separada del entrenamiento y de la selección de
+hiperparámetros.
+
+====================================================================
+SESIÓN 7. SFT, CHAT LOCAL Y VERSIÓN PRÁCTICA FUNDAMENTADA
+====================================================================
+
+Objetivo inicial y decisión de alcance
+--------------------------------------
+Se planteó usar Unsloth/QLoRA con un modelo conversacional externo. Hubo un intento
+de esa ruta y se creó una carpeta de recuperación llamada
+llm_academico_sesion7_respaldo_20261019. Posteriormente el usuario pidió volver a la
+copia de seguridad LLM1 y luego indicó que la sesión debía usar el modelo propio,
+sin mezclar pesos externos. La versión activa siguió esa instrucción final.
+
+Protección de versiones
+-----------------------
+- Copia de seguridad del proyecto antes de los cambios: LLM1.
+- Restauración solicitada y aplicada desde LLM1.
+- Los cambios de SFT se hicieron como nuevos artefactos y no sobrescribieron el
+  checkpoint de preentrenamiento.
+
+SFT inicial del modelo propio
+-----------------------------
+Tecnologías:
+- PyTorch, tokenizers, HDF5, safetensors y Gradio.
+- src\sft\formatting.py, dataset.py, safety.py, checkpointing.py, trainer.py y
+  evaluation.py.
+- scripts\create_sft_dataset.py, prepare_sft_data.py, smoke_sft.py, train_sft.py,
+  evaluate_sft.py, run_sft_evaluation.py, finalize_sft_report.py y chat_sft.py.
+
+Datos y resultados:
+- Dataset jurídico: 400 ejemplos JSONL.
+- División jurídica: 320 train, 40 valid y 40 test.
+- Dataset de centralidad y seguridad: 80 ejemplos; 60 train y 20 valid.
+- HDF5 SFT inicial: 380 ejemplos train, 60 valid y 40 test.
+- La pérdida se aplicó solo sobre la respuesta del asistente mediante target_ids=-100
+  en los tokens que no debían aportar a cross-entropy.
+- Entrenamiento: 3 épocas, 285 pasos globales.
+- train loss final: 1,3167108404008965.
+- valid loss final: 1,548920420805613.
+- train perplexity final: 3,731128893956341.
+- valid perplexity final: 4,706386522007487.
+- Evaluación de test inicial: loss 0,9905946776270866 sobre 40 ejemplos.
+- Mejor checkpoint: checkpoints\sft_13m\best.
+
+Inconvenientes detectados
+-------------------------
+1. La generación libre del modelo de 13,6 M podía ser repetitiva, incoherente o
+   jurídicamente incorrecta. No se ocultó esa limitación.
+2. La primera interfaz tenía un filtro de alcance demasiado estrecho: no reconocía
+   "atropella" como un siniestro vial y devolvía una redirección incorrecta.
+   Solución: se amplió src\sft\safety.py para reconocer siniestro, atropello,
+   choque, colisión, impacto, fuga, lesionado, herido y peatón.
+3. La interfaz tuvo incompatibilidades con Gradio 6.30.0: el parámetro clear_btn
+   no era válido y theme cambió de ubicación. Solución: se eliminó clear_btn y se
+   usó el parámetro theme en launch().
+4. En una prueba posterior, aun con SFT, la generación libre de la versión práctica
+   produjo una respuesta incoherente para una fotomulta. Esto confirmó que no era
+   prudente presentar texto muestreado como información jurídica fiable.
+
+SFT práctico v2 y chatbot actual
+--------------------------------
+Para orientar situaciones cotidianas con datos no inventados se creó un dataset
+distinto, sin borrar el SFT anterior:
+
+- Generador: scripts\create_practical_sft_v2.py.
+- Preparación HDF5: scripts\prepare_practical_sft_v2.py.
+- Configuración: configs\sft_practical_v2.json.
+- Entrenamiento: scripts\train_practical_sft_v2.py.
+- Dataset: data\sft_v2\dataset_practico_240.jsonl.
+- División: 192 entrenamiento, 24 validación y 24 prueba.
+- HDF5: data\sft_v2\processed\train_sft_v2.h5, valid_sft_v2.h5 y test_sft_v2.h5.
+
+Distribución temática práctica:
+- Siniestros con lesionados, atropellos, fuga, choque con daños e IPAT.
+- Pérdida o deterioro de licencia, tarjeta de propiedad y placas.
+- SOAT vencido, consulta de vigencia, posible póliza falsa y atención a lesionados.
+- Fotodetección, comparendos no reconocidos, consultas SIMIT y mensajes de pago
+  sospechosos.
+- Retenes, compra/venta y traspaso de vehículos.
+
+Fuentes institucionales registradas por ejemplo:
+- Ministerio de Transporte.
+- RUNT.
+- SIMIT.
+- Superintendencia Financiera de Colombia.
+
+Regla de exactitud:
+Las respuestas prácticas evitan inventar montos, plazos, culpabilidades o decisiones
+jurídicas. Incluyen la recomendación de verificar el trámite o la situación particular
+en la fuente o autoridad competente.
+
+Resultados del entrenamiento práctico v2
+-----------------------------------------
+- Inicio desde: checkpoints\pretrain_13m\step_001000.
+- Hardware: CUDA (GPU NVIDIA disponible).
+- AdamW, learning_rate=0.00003, batch_size=4, gradient_accumulation_steps=2.
+- Seis épocas y 288 pasos globales.
+- Validación por época: la valid_loss descendió continuamente.
+
+Resultados finales:
+  train loss: 3,7253
+  valid loss: 3,4648
+  valid perplexity: 31,9704
+  test loss (una evaluación aislada): 3,5304
+  test perplexity: 34,1368
+  mejor checkpoint: checkpoints\sft_practical_v2\best
+
+Interfaz final y control de alucinación
+---------------------------------------
+Archivo: app\gradio_sft.py
+URL local: http://127.0.0.1:7860
+
+La interfaz actual no usa generación libre para responder casos prácticos. Hace una
+búsqueda por intención dentro de las guías prácticas verificadas y devuelve la guía
+correspondiente junto con la entidad, el documento y el enlace oficial registrado.
+Si no hay una guía respaldada para el caso, responde que no tiene una guía verificada
+en lugar de inventar una respuesta. Las solicitudes peligrosas, ilegales o ajenas al
+alcance siguen siendo bloqueadas o redirigidas por src\sft\safety.py.
+
+Ejemplo probado tras la corrección
+----------------------------------
+Consulta: "Si el que me atropella sale huyendo, ¿qué debo hacer?"
+Resultado: el chatbot devuelve una guía de prioridad de seguridad y atención de
+emergencia, conservación segura de datos observables (placa, lugar, hora, dirección
+de huida y testigos), reporte a autoridades y aclaración de que no determina
+responsabilidades. Incluye como fuente Ministerio de Transporte y el enlace
+institucional registrado.
+
+DOCUMENTOS Y RUTAS RELEVANTES
+-----------------------------
+- Informe de preentrenamiento: reports\pretraining_report.md.
+- Curvas de preentrenamiento: reports\pretraining_curves.png.
+- Informe de evaluación base: reports\evaluation_report.md.
+- Informe de dataset SFT inicial: reports\sft_dataset_report.md.
+- Informe de SFT práctico v2: reports\sft_practical_v2_report.md.
+- Chat local: app\gradio_sft.py.
+- Copia de seguridad: ..\LLM1.
+
+LIMITACIONES VIGENTES
+---------------------
+1. El Transformer propio es pequeño (aprox. 13,61 M parámetros) y su generación
+   libre no debe considerarse jurídicamente fiable.
+2. El chatbot actual reduce ese riesgo usando guías prácticas con fuente, pero no
+   reemplaza a una autoridad, abogado, aseguradora, médico o servicio de emergencia.
+3. Las normas, trámites, precios, plazos y procedimientos pueden cambiar; se deben
+   verificar en el enlace oficial que muestra cada respuesta.
+4. La evidencia confirmada de OCR corresponde a la extracción de 45 PDFs. La
+   finalización de las 63 páginas pendientes de OCR no está certificada en el
+   historial disponible.

@@ -1,0 +1,11 @@
+data/raw/
+data/extracted/
+data/cleaned/
+data/deduped/
+data/clean/
+data/discarded/
+data/train/
+data/valid/
+data/test/
+reports/*.json
+__pycache__/

@@ -1,0 +1,23 @@
+# PyTorch CUDA 12.8 wheels are resolved from this additional index.
+--extra-index-url https://download.pytorch.org/whl/cu128
+
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+torchaudio==2.11.0+cu128
+
+# Core numerical and LLM tooling
+numpy==2.4.6
+tokenizers==0.23.3
+transformers==5.20.1
+datasets==5.1.0
+accelerate==1.15.0
+safetensors==0.8.0
+sentencepiece==0.2.2
+
+# Corpus processing and exploration
+pypdf==6.21.1
+pdfplumber==0.11.10
+pandas==3.0.6
+scikit-learn==1.9.1
+tqdm==4.70.1
+ipykernel==7.4.0
